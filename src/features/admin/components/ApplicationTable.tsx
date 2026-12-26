@@ -1,14 +1,45 @@
 import { type ApplicantResponseDto, type PassStatus } from "@/services/types";
-import { Check, X, MoreHorizontal } from "lucide-react";
+import { Check, Loader2, X, MoreHorizontal } from "lucide-react";
 
 interface Props {
   applications: ApplicantResponseDto[];
   loading: boolean;
   selectedIds: Set<string>;
+  /** 상태 변경 요청을 처리 중인 지원자의 학번 */
+  updatingIds: Set<string>;
   onToggleSelection: (id: string) => void;
   onToggleAll: () => void;
   onSelectApp: (app: ApplicantResponseDto) => void;
   onToggleStatus: (app: ApplicantResponseDto) => void;
+}
+
+function StatusToggleButton({
+  passStatus,
+  isUpdating,
+  onClick,
+}: {
+  passStatus: PassStatus;
+  isUpdating: boolean;
+  onClick: () => void;
+}) {
+  const isApproved = passStatus === "APPROVED";
+  const Icon = isApproved ? X : Check;
+  const colorClass = isApproved
+    ? "text-green-600 hover:bg-red-50 hover:text-red-600"
+    : "text-neutral-300 hover:bg-green-50 hover:text-green-600";
+  const actionLabel = isApproved ? "불합격 처리" : "합격 처리";
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={isUpdating}
+      className={`p-2 transition-colors ${isUpdating ? "text-neutral-400 cursor-not-allowed" : colorClass}`}
+      title={isUpdating ? "처리 중" : actionLabel}
+    >
+      {isUpdating ? <Loader2 size={16} className="animate-spin" /> : <Icon size={16} />}
+    </button>
+  );
 }
 
 function StatusBadge({ passStatus }: { passStatus: PassStatus }) {
@@ -35,6 +66,7 @@ export default function ApplicationTable({
   applications,
   loading,
   selectedIds,
+  updatingIds,
   onToggleSelection,
   onToggleAll,
   onSelectApp,
@@ -75,7 +107,6 @@ export default function ApplicationTable({
           </thead>
           <tbody className="divide-y divide-neutral-100">
             {applications.map((app) => {
-              const status = app.passStatus;
               return (
                 <tr
                   key={app.studentId}
@@ -123,18 +154,11 @@ export default function ApplicationTable({
                       >
                         <MoreHorizontal size={16} />
                       </button>
-                      <button
-                        type="button"
+                      <StatusToggleButton
+                        passStatus={app.passStatus}
+                        isUpdating={updatingIds.has(app.studentId)}
                         onClick={() => onToggleStatus(app)}
-                        className={`p-2 transition-colors ${
-                          status === "APPROVED"
-                            ? "text-green-600 hover:bg-red-50 hover:text-red-600"
-                            : "text-neutral-300 hover:bg-green-50 hover:text-green-600"
-                        }`}
-                        title={status === "APPROVED" ? "불합격 처리" : "합격 처리"}
-                      >
-                        {status === "APPROVED" ? <X size={16} /> : <Check size={16} />}
-                      </button>
+                      />
                     </div>
                   </td>
                 </tr>

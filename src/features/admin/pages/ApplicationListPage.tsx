@@ -30,6 +30,7 @@ export default function ApplicationListPage() {
     return q ? Number(q) : null;
   });
   const [processing, setProcessing] = useState(false);
+  const [updatingIds, setUpdatingIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (!isAuthLoading) {
@@ -103,6 +104,7 @@ export default function ApplicationListPage() {
 
   /** 서버 반영에 성공하면 true를 반환한다. */
   const updateStatus = async (app: ApplicantResponseDto, status: DecidedStatus): Promise<boolean> => {
+    setUpdatingIds((prev) => new Set(prev).add(app.studentId));
     try {
       if (status === "APPROVED") {
         await applicantService.approve(app.studentId);
@@ -122,6 +124,12 @@ export default function ApplicationListPage() {
       console.error(e);
       toast.error(getErrorMessage(e, "지원자 상태 변경에 실패했습니다."));
       return false;
+    } finally {
+      setUpdatingIds((prev) => {
+        const next = new Set(prev);
+        next.delete(app.studentId);
+        return next;
+      });
     }
   };
 
@@ -279,6 +287,7 @@ export default function ApplicationListPage() {
           applications={filteredApps}
           loading={loading}
           selectedIds={selectedIds}
+          updatingIds={updatingIds}
           onToggleSelection={toggleSelection}
           onToggleAll={toggleAll}
           onSelectApp={setSelectedApp}
