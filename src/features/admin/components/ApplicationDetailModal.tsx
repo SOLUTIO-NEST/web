@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { type ApplicantResponseDto, type PassStatus } from "@/services/types";
+import { type ApplicantResponseDto, type DecidedStatus, type PassStatus } from "@/services/types";
 import { applicantService } from "@/services/api";
 import { toast } from "@/components/ui/toastStore";
 import { getErrorMessage } from "@/utils/error";
@@ -24,8 +24,8 @@ function normalizeClassLevel(raw: string | null | undefined): string {
 interface Props {
   app: ApplicantResponseDto;
   onClose: () => void;
-  onUpdateStatus: (status: PassStatus) => void;
-  onUpdateClassLevel: (classLevel: string | null) => void;
+  onUpdateStatus: (status: DecidedStatus) => Promise<boolean>;
+  onUpdateClassLevel: (classLevel: string | null) => Promise<boolean>;
 }
 
 export default function ApplicationDetailModal({
@@ -46,6 +46,10 @@ export default function ApplicationDetailModal({
     setDetail((prev) => ({ ...prev, passStatus: app.passStatus }));
     setSelectedStatus(app.passStatus || "PENDING");
   }, [app.passStatus]);
+
+  useEffect(() => {
+    setDetail((prev) => ({ ...prev, classLevel: app.classLevel }));
+  }, [app.classLevel]);
 
   useEffect(() => {
     const fetchDetail = async () => {
@@ -70,18 +74,17 @@ export default function ApplicationDetailModal({
       const initialNormLevel =
         normalizeClassLevel(detail.classLevel) === "" ? null : normalizeClassLevel(detail.classLevel);
 
-      if (normLevel !== initialNormLevel) {
-        await onUpdateClassLevel(normLevel);
-      }
+      // 결과 알림은 각 요청에서 표시한다. 실패하면 모달을 닫지 않는다.
+      if (normLevel !== initialNormLevel && !(await onUpdateClassLevel(normLevel))) return;
 
-      if (selectedStatus !== detail.passStatus) {
-        await onUpdateStatus(selectedStatus);
+      if (
+        selectedStatus !== "PENDING" &&
+        selectedStatus !== detail.passStatus &&
+        !(await onUpdateStatus(selectedStatus))
+      ) {
+        return;
       }
-      toast.success("변경사항이 성공적으로 저장되었습니다.");
       onClose();
-    } catch (e) {
-      console.error("Failed to save changes", e);
-      toast.error(getErrorMessage(e, "변경사항 저장 중 오류가 발생했습니다."));
     } finally {
       setIsSaving(false);
     }
@@ -216,7 +219,9 @@ export default function ApplicationDetailModal({
                   }
                   className="w-full appearance-none border border-neutral-300 bg-white px-3.5 py-2 pr-8 text-xs font-bold text-neutral-900 outline-none focus:border-black transition-colors"
                 >
-                  <option value="PENDING">미정 (대기중)</option>
+                  <option value="PENDING" disabled={detail.passStatus !== "PENDING"}>
+                    미정 (대기중)
+                  </option>
                   <option value="APPROVED">합격</option>
                   <option value="REJECTED">불합격</option>
                 </select>

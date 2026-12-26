@@ -3,7 +3,7 @@ import { useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "@/context/AuthContext";
 
 import { applicantService, recruitmentService } from "@/services/api";
-import type { ApplicantResponseDto, PassStatus, RecruitmentResponseDto } from "@/services/types";
+import type { ApplicantResponseDto, DecidedStatus, RecruitmentResponseDto } from "@/services/types";
 import { toast } from "@/components/ui/toastStore";
 import { getErrorMessage } from "@/utils/error";
 import { AnimatePresence } from "framer-motion";
@@ -96,49 +96,53 @@ export default function ApplicationListPage() {
 
   const currentRecruitment = recruitments.find((r) => r.id === currentRecruitmentId);
 
-  const toggleStatus = async (app: ApplicantResponseDto, explicitStatus?: PassStatus) => {
-    let targetStatus: PassStatus;
-    if (explicitStatus !== undefined) {
-      targetStatus = explicitStatus;
-    } else {
-      if (app.passStatus === "PENDING") targetStatus = "APPROVED";
-      else if (app.passStatus === "APPROVED") targetStatus = "REJECTED";
-      else targetStatus = "APPROVED";
-    }
+  /** 서버 반영에 성공하면 true를 반환한다. */
+  const updateStatus = async (app: ApplicantResponseDto, status: DecidedStatus): Promise<boolean> => {
     try {
-      setApplications((prev) =>
-        prev.map((a) => (a.studentId === app.studentId ? { ...a, passStatus: targetStatus } : a))
-      );
-      if (selectedApp && selectedApp.studentId === app.studentId) {
-        setSelectedApp({ ...selectedApp, passStatus: targetStatus });
-      }
-      if (targetStatus === "APPROVED") {
+      if (status === "APPROVED") {
         await applicantService.approve(app.studentId);
         toast.success(`${app.name} 지원자가 합격 처리되었습니다.`);
-      } else if (targetStatus === "REJECTED") {
+      } else {
         await applicantService.reject(app.studentId);
         toast.info(`${app.name} 지원자가 불합격 처리되었습니다.`);
       }
+      setApplications((prev) =>
+        prev.map((a) => (a.studentId === app.studentId ? { ...a, passStatus: status } : a))
+      );
+      setSelectedApp((prev) =>
+        prev?.studentId === app.studentId ? { ...prev, passStatus: status } : prev
+      );
+      return true;
     } catch (e) {
       console.error(e);
       toast.error(getErrorMessage(e, "지원자 상태 변경에 실패했습니다."));
-      loadApplications();
+      return false;
     }
   };
 
-  const updateClassLevel = async (studentId: string, classLevel: string | null) => {
+  const handleRowStatusClick = (app: ApplicantResponseDto) => {
+    if (app.passStatus !== "APPROVED") {
+      updateStatus(app, "APPROVED");
+      return;
+    }
+    if (!confirm(`${app.name} 지원자를 불합격 처리하시겠습니까?`)) return;
+    updateStatus(app, "REJECTED");
+  };
+
+  /** 서버 반영에 성공하면 true를 반환한다. */
+  const updateClassLevel = async (studentId: string, classLevel: string | null): Promise<boolean> => {
     try {
       await applicantService.updateClassLevel(studentId, classLevel);
       setApplications((prev) =>
         prev.map((a) => (a.studentId === studentId ? { ...a, classLevel } : a))
       );
-      if (selectedApp?.studentId === studentId) {
-        setSelectedApp((prev) => (prev ? { ...prev, classLevel } : null));
-      }
+      setSelectedApp((prev) => (prev?.studentId === studentId ? { ...prev, classLevel } : prev));
       toast.success("반 배정이 변경되었습니다.");
+      return true;
     } catch (e) {
       console.error(e);
       toast.error(getErrorMessage(e, "반 배정 변경에 실패했습니다."));
+      return false;
     }
   };
 
@@ -273,7 +277,7 @@ export default function ApplicationListPage() {
           onToggleSelection={toggleSelection}
           onToggleAll={toggleAll}
           onSelectApp={setSelectedApp}
-          onToggleStatus={toggleStatus}
+          onToggleStatus={handleRowStatusClick}
         />
       </div>
 
@@ -282,7 +286,7 @@ export default function ApplicationListPage() {
           <ApplicationDetailModal
             app={selectedApp}
             onClose={() => setSelectedApp(null)}
-            onUpdateStatus={(status) => toggleStatus(selectedApp, status)}
+            onUpdateStatus={(status) => updateStatus(selectedApp, status)}
             onUpdateClassLevel={(classLevel) => updateClassLevel(selectedApp.studentId, classLevel)}
           />
         )}
