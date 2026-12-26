@@ -94,6 +94,11 @@ export default function ApplicationListPage() {
     }
   }, [user, isAuthLoading, loadApplications]);
 
+  // 다른 공고에서 선택한 지원자가 일괄 합격에 포함되지 않도록 초기화한다.
+  useEffect(() => {
+    setSelectedIds(new Set());
+  }, [currentRecruitmentId]);
+
   const currentRecruitment = recruitments.find((r) => r.id === currentRecruitmentId);
 
   /** 서버 반영에 성공하면 true를 반환한다. */
