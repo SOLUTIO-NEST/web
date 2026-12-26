@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import { applicantService, recruitmentService } from "@/services/api";
@@ -7,7 +7,7 @@ import { toast } from "@/components/ui/toastStore";
 import { getErrorMessage } from "@/utils/error";
 import SignupForm from "../components/SignupForm";
 import FaqAccordion from "../components/FaqAccordion";
-import { AlertCircle } from "lucide-react";
+import SignupNotice from "../components/SignupNotice";
 
 interface SignupFormData {
   email: string;
@@ -29,44 +29,48 @@ export default function SignupPage() {
   const [activeRecruitment, setActiveRecruitment] = useState<RecruitmentResponseDto | null>(null);
   const [hasRecruitmentStep, setHasRecruitmentStep] = useState(false);
   const [loadingRecruitment, setLoadingRecruitment] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const navigate = useNavigate();
 
-  useEffect(() => {
-    const fetchActiveRecruitment = async () => {
-      try {
-        const list = await recruitmentService.getAll(0, 50);
-        // enum 상태값이 'OPEN'인 모집 공고만 필터링
-        const openRecruitments = list.filter((r) => r.status === "OPEN");
-        setRecruitments(openRecruitments);
+  const fetchActiveRecruitment = useCallback(async () => {
+    setLoadingRecruitment(true);
+    setLoadError(null);
+    try {
+      const list = await recruitmentService.getAll(0, 50);
+      // enum 상태값이 'OPEN'인 모집 공고만 필터링
+      const openRecruitments = list.filter((r) => r.status === "OPEN");
+      setRecruitments(openRecruitments);
 
-        if (recruitmentIdParam) {
-          const targeted = openRecruitments.find((r) => String(r.id) === recruitmentIdParam);
-          if (targeted) {
-            setActiveRecruitment(targeted);
-            setHasRecruitmentStep(false); // 특정 공고를 선택하고 들어왔으므로 3단계(01/03)로 시작
-            return;
-          }
+      if (recruitmentIdParam) {
+        const targeted = openRecruitments.find((r) => String(r.id) === recruitmentIdParam);
+        if (targeted) {
+          setActiveRecruitment(targeted);
+          setHasRecruitmentStep(false); // 특정 공고를 선택하고 들어왔으므로 3단계(01/03)로 시작
+          return;
         }
-
-        if (openRecruitments.length === 1) {
-          setActiveRecruitment(openRecruitments[0]);
-          setHasRecruitmentStep(false); // 모집 중인 공고가 1개뿐이면 3단계(01/03)로 시작
-        } else if (openRecruitments.length > 1) {
-          setActiveRecruitment(openRecruitments[0]);
-          setHasRecruitmentStep(true); // 모집 중인 공고가 여러 개면 4단계(01/04)로 시작
-        } else {
-          setActiveRecruitment(null);
-          setHasRecruitmentStep(false);
-        }
-      } catch (err) {
-        console.error("Failed to load recruitments for signup", err);
-      } finally {
-        setLoadingRecruitment(false);
       }
-    };
 
-    fetchActiveRecruitment();
+      if (openRecruitments.length === 1) {
+        setActiveRecruitment(openRecruitments[0]);
+        setHasRecruitmentStep(false); // 모집 중인 공고가 1개뿐이면 3단계(01/03)로 시작
+      } else if (openRecruitments.length > 1) {
+        setActiveRecruitment(openRecruitments[0]);
+        setHasRecruitmentStep(true); // 모집 중인 공고가 여러 개면 4단계(01/04)로 시작
+      } else {
+        setActiveRecruitment(null);
+        setHasRecruitmentStep(false);
+      }
+    } catch (err) {
+      console.error("Failed to load recruitments for signup", err);
+      setLoadError(getErrorMessage(err, "잠시 후 다시 시도해주세요."));
+    } finally {
+      setLoadingRecruitment(false);
+    }
   }, [recruitmentIdParam]);
+
+  useEffect(() => {
+    fetchActiveRecruitment();
+  }, [fetchActiveRecruitment]);
 
   const handleSubmit = async (formData: SignupFormData) => {
     try {
@@ -95,6 +99,42 @@ export default function SignupPage() {
     }
   };
 
+  const renderForm = () => {
+    if (loadingRecruitment) {
+      return (
+        <p role="status" className="px-5 md:px-10 lg:px-16 py-12 text-sm text-black/70">
+          모집 공고를 불러오는 중...
+        </p>
+      );
+    }
+    if (loadError) {
+      return (
+        <SignupNotice
+          title="모집 공고를 불러오지 못했습니다."
+          description={loadError}
+          onRetry={fetchActiveRecruitment}
+        />
+      );
+    }
+    if (!activeRecruitment) {
+      return (
+        <SignupNotice
+          title="현재 모집 진행 중인 공고가 없습니다."
+          description="모집이 시작되면 신청할 수 있습니다. 모집 일정은 메인 페이지에서 확인해주세요."
+        />
+      );
+    }
+    return (
+      <SignupForm
+        recruitments={recruitments}
+        selectedRecruitment={activeRecruitment}
+        onSelectRecruitment={setActiveRecruitment}
+        onSubmit={handleSubmit}
+        hasRecruitmentStep={hasRecruitmentStep}
+      />
+    );
+  };
+
   return (
     <div className="min-h-[calc(100dvh-3.5rem)] lg:h-[calc(100dvh-3.5rem)] lg:overflow-hidden flex flex-col bg-neutral-100 text-black">
       <AnimatePresence mode="wait">
@@ -113,13 +153,6 @@ export default function SignupPage() {
                 <h1 className="text-5xl md:text-6xl lg:text-7xl font-black leading-[0.95] tracking-tighter">
                   입단 신청
                 </h1>
-
-                {!loadingRecruitment && recruitments.length === 0 && (
-                  <div className="mt-6 p-3 bg-amber-50 border border-amber-200 text-xs font-semibold text-amber-800 flex items-center gap-2">
-                    <AlertCircle size={14} className="shrink-0" />
-                    <span>현재 모집 진행 중인 공고가 없습니다.</span>
-                  </div>
-                )}
               </div>
 
               <div className="mt-8 lg:mt-0 space-y-6">
@@ -133,13 +166,7 @@ export default function SignupPage() {
 
             {/* 우측: 폼 영역 — 수직 중앙 */}
             <div className="flex-1 flex flex-col justify-center-safe lg:overflow-y-auto">
-              <SignupForm
-                recruitments={recruitments}
-                selectedRecruitment={activeRecruitment}
-                onSelectRecruitment={setActiveRecruitment}
-                onSubmit={handleSubmit}
-                hasRecruitmentStep={hasRecruitmentStep}
-              />
+              {renderForm()}
             </div>
           </motion.div>
         ) : (
