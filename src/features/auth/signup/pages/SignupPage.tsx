@@ -72,11 +72,12 @@ export default function SignupPage() {
     fetchActiveRecruitment();
   }, [fetchActiveRecruitment]);
 
-  const handleSubmit = async (formData: SignupFormData) => {
+  /** 신청에 성공하면 true를 반환한다. */
+  const handleSubmit = async (formData: SignupFormData): Promise<boolean> => {
     try {
       if (!activeRecruitment || activeRecruitment.status !== "OPEN") {
         toast.warning("현재 모집 진행 중인 공고가 없습니다.");
-        return;
+        return false;
       }
 
       await applicantService.apply({
@@ -94,8 +95,10 @@ export default function SignupPage() {
 
       toast.success("입단 신청이 성공적으로 접수되었습니다.");
       setIsSubmitted(true);
+      return true;
     } catch (err: unknown) {
       toast.error(getErrorMessage(err, "신청 제출 중 오류가 발생했습니다."));
+      return false;
     }
   };
 
