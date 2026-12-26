@@ -29,8 +29,11 @@ axiosInstance.interceptors.response.use(
     async (error) => {
         const originalRequest = error.config;
 
+        // 로그인 요청의 401은 토큰 만료가 아니라 로그인 실패이므로 재발급하지 않는다.
+        const isLoginRequest = originalRequest?.url === '/login';
+
         // Check if error is 401 and request hasn't been retried yet
-        if (error.response?.status === 401 && !originalRequest._retry) {
+        if (error.response?.status === 401 && !isLoginRequest && !originalRequest._retry) {
             originalRequest._retry = true;
 
             try {
