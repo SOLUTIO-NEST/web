@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Eye, EyeOff, CheckCircle2 } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import type { RecruitmentResponseDto } from "@/services/types";
@@ -24,6 +24,9 @@ interface SignupFormProps {
   onSubmit: (formData: SignupFormData) => void;
   hasRecruitmentStep: boolean;
 }
+
+/** 단계 전환 직후 이 시간(ms) 동안의 클릭은 더블클릭의 두 번째 클릭으로 보고 무시한다. */
+const STEP_CHANGE_GUARD_MS = 500;
 
 const ALL_STEPS_WITH_RECRUITMENT = [
   { id: 1, label: "모집 공고", type: "recruitment" as const },
@@ -61,6 +64,7 @@ export default function SignupForm({
   const [isAgreed, setIsAgreed] = useState(false);
   const [isPrivacyPolicyOpen, setIsPrivacyPolicyOpen] = useState(false);
   const [isTriedSubmit, setIsTriedSubmit] = useState(false);
+  const lastAdvancedAt = useRef(-Infinity);
 
   const steps = hasRecruitmentStep ? ALL_STEPS_WITH_RECRUITMENT : STEPS_WITHOUT_RECRUITMENT;
   const currentStep = steps[step] || steps[0];
@@ -110,14 +114,25 @@ export default function SignupForm({
     validateField(name, newValue);
   };
 
-  const handleNext = () => {
+  const goToNextStep = () => {
+    lastAdvancedAt.current = performance.now();
+    setStep((prev) => prev + 1);
+  };
+
+  const isJustAdvanced = () => performance.now() - lastAdvancedAt.current < STEP_CHANGE_GUARD_MS;
+
+  const handleNext = (e: React.MouseEvent) => {
+    // 마지막 단계로 넘어가면 이 버튼이 submit으로 바뀌므로, 같은 클릭이 제출로 이어지지 않게 막는다.
+    e.preventDefault();
+    if (isJustAdvanced()) return;
+
     if (currentStep.type === "recruitment") {
       if (!selectedRecruitment || selectedRecruitment.status !== "OPEN") {
         setErrors((prev) => ({ ...prev, recruitment: "지원할 모집 공고를 선택해주세요." }));
         return;
       }
       setErrors((prev) => ({ ...prev, recruitment: "" }));
-      setStep((prev) => prev + 1);
+      goToNextStep();
       return;
     }
 
@@ -128,13 +143,14 @@ export default function SignupForm({
         if (!validateField(f, form[f as keyof typeof form])) valid = false;
       });
       if (valid && step < steps.length - 1) {
-        setStep((prev) => prev + 1);
+        goToNextStep();
       }
     }
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    if (isJustAdvanced()) return;
     setIsTriedSubmit(true);
     if (!isAgreed) return;
 
