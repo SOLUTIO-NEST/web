@@ -32,13 +32,6 @@ export default function SignupPage() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    document.documentElement.style.overflow = "hidden";
-    return () => {
-      document.documentElement.style.overflow = "";
-    };
-  }, []);
-
-  useEffect(() => {
     const fetchActiveRecruitment = async () => {
       try {
         const list = await recruitmentService.getAll(0, 50);
@@ -103,7 +96,7 @@ export default function SignupPage() {
   };
 
   return (
-    <div className="h-[calc(100dvh-3.5rem)] overflow-hidden flex flex-col bg-neutral-100 text-black">
+    <div className="min-h-[calc(100dvh-3.5rem)] lg:h-[calc(100dvh-3.5rem)] lg:overflow-hidden flex flex-col bg-neutral-100 text-black">
       <AnimatePresence mode="wait">
         {!isSubmitted ? (
           <motion.div
@@ -112,10 +105,10 @@ export default function SignupPage() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.4 }}
-            className="flex-1 flex flex-col lg:flex-row min-h-0"
+            className="flex-1 flex flex-col lg:flex-row lg:min-h-0"
           >
             {/* 좌측: 타이틀 영역 */}
-            <div className="lg:w-[38%] lg:border-r border-b lg:border-b-0 border-black/10 flex flex-col justify-between px-5 md:px-10 py-8 md:py-12 overflow-y-auto">
+            <div className="lg:w-[38%] lg:border-r border-b lg:border-b-0 border-black/10 flex flex-col justify-between px-5 md:px-10 py-8 md:py-12 lg:overflow-y-auto">
               <div>
                 <h1 className="text-5xl md:text-6xl lg:text-7xl font-black leading-[0.95] tracking-tighter">
                   입단 신청
@@ -139,7 +132,7 @@ export default function SignupPage() {
             </div>
 
             {/* 우측: 폼 영역 — 수직 중앙 */}
-            <div className="flex-1 flex flex-col justify-center overflow-y-auto">
+            <div className="flex-1 flex flex-col justify-center-safe lg:overflow-y-auto">
               <SignupForm
                 recruitments={recruitments}
                 selectedRecruitment={activeRecruitment}
@@ -156,7 +149,7 @@ export default function SignupPage() {
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.4 }}
-            className="flex-1 flex flex-col lg:flex-row min-h-0"
+            className="flex-1 flex flex-col lg:flex-row lg:min-h-0"
           >
             {/* 좌측 */}
             <div className="lg:w-[38%] lg:border-r border-b lg:border-b-0 border-black/10 flex flex-col justify-between px-5 md:px-10 py-8 md:py-12">
