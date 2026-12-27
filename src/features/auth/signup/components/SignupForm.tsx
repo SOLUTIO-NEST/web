@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Eye, EyeOff, CheckCircle2 } from "lucide-react";
 import { AnimatePresence, motion } from "framer-motion";
 import type { RecruitmentResponseDto } from "@/services/types";
@@ -21,9 +21,13 @@ interface SignupFormProps {
   recruitments: RecruitmentResponseDto[];
   selectedRecruitment: RecruitmentResponseDto | null;
   onSelectRecruitment: (recruitment: RecruitmentResponseDto) => void;
-  onSubmit: (formData: SignupFormData) => void;
+  /** 신청에 성공하면 true를 반환한다. */
+  onSubmit: (formData: SignupFormData) => Promise<boolean>;
   hasRecruitmentStep: boolean;
 }
+
+/** 단계 전환 직후 이 시간(ms) 동안의 클릭은 더블클릭의 두 번째 클릭으로 보고 무시한다. */
+const STEP_CHANGE_GUARD_MS = 500;
 
 const ALL_STEPS_WITH_RECRUITMENT = [
   { id: 1, label: "모집 공고", type: "recruitment" as const },
@@ -61,6 +65,8 @@ export default function SignupForm({
   const [isAgreed, setIsAgreed] = useState(false);
   const [isPrivacyPolicyOpen, setIsPrivacyPolicyOpen] = useState(false);
   const [isTriedSubmit, setIsTriedSubmit] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const lastAdvancedAt = useRef(-Infinity);
 
   const steps = hasRecruitmentStep ? ALL_STEPS_WITH_RECRUITMENT : STEPS_WITHOUT_RECRUITMENT;
   const currentStep = steps[step] || steps[0];
@@ -110,14 +116,25 @@ export default function SignupForm({
     validateField(name, newValue);
   };
 
-  const handleNext = () => {
+  const goToNextStep = () => {
+    lastAdvancedAt.current = performance.now();
+    setStep((prev) => prev + 1);
+  };
+
+  const isJustAdvanced = () => performance.now() - lastAdvancedAt.current < STEP_CHANGE_GUARD_MS;
+
+  const handleNext = (e: React.MouseEvent) => {
+    // 마지막 단계로 넘어가면 이 버튼이 submit으로 바뀌므로, 같은 클릭이 제출로 이어지지 않게 막는다.
+    e.preventDefault();
+    if (isJustAdvanced()) return;
+
     if (currentStep.type === "recruitment") {
       if (!selectedRecruitment || selectedRecruitment.status !== "OPEN") {
         setErrors((prev) => ({ ...prev, recruitment: "지원할 모집 공고를 선택해주세요." }));
         return;
       }
       setErrors((prev) => ({ ...prev, recruitment: "" }));
-      setStep((prev) => prev + 1);
+      goToNextStep();
       return;
     }
 
@@ -128,13 +145,14 @@ export default function SignupForm({
         if (!validateField(f, form[f as keyof typeof form])) valid = false;
       });
       if (valid && step < steps.length - 1) {
-        setStep((prev) => prev + 1);
+        goToNextStep();
       }
     }
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting || isJustAdvanced()) return;
     setIsTriedSubmit(true);
     if (!isAgreed) return;
 
@@ -150,7 +168,12 @@ export default function SignupForm({
     Object.entries(form).forEach(([key, value]) => {
       if (!validateField(key, value)) allValid = false;
     });
-    if (allValid) onSubmit({ ...form, motivation });
+    if (!allValid) return;
+
+    setIsSubmitting(true);
+    const isSuccess = await onSubmit({ ...form, motivation });
+    // 성공하면 폼이 퇴장 애니메이션 동안 남아 있으므로, 다시 제출되지 않도록 비활성 상태를 유지한다.
+    if (!isSuccess) setIsSubmitting(false);
   };
 
   return (
@@ -398,7 +421,8 @@ export default function SignupForm({
           <button
             type="button"
             onClick={() => setStep((prev) => prev - 1)}
-            className="px-6 py-3 border border-black/20 font-bold text-sm hover:bg-black/5 transition-colors"
+            disabled={isSubmitting}
+            className="px-6 py-3 border border-black/20 font-bold text-sm hover:bg-black/5 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             ← 이전
           </button>
@@ -416,10 +440,11 @@ export default function SignupForm({
         ) : (
           <button
             type="submit"
-            className="px-6 py-3 bg-black text-white font-bold text-sm hover:bg-black/85 transition-colors flex items-center gap-2"
+            disabled={isSubmitting}
+            className="px-6 py-3 bg-black text-white font-bold text-sm hover:bg-black/85 transition-colors flex items-center gap-2 disabled:opacity-50 disabled:cursor-not-allowed"
           >
-            제출하기
-            <span>→</span>
+            {isSubmitting ? "제출 중..." : "제출하기"}
+            {!isSubmitting && <span>→</span>}
           </button>
         )}
       </div>

@@ -119,6 +119,7 @@ export interface ApplicantCreateRequestDto {
 }
 
 export type PassStatus = 'PENDING' | 'APPROVED' | 'REJECTED';
+export type DecidedStatus = Exclude<PassStatus, 'PENDING'>;
 
 export interface ApplicantPassResponseDto {
     name: string;

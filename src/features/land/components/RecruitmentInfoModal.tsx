@@ -3,7 +3,6 @@ import { Link } from "react-router-dom";
 import { motion } from "framer-motion";
 import { recruitmentService } from "@/services/api";
 import type { RecruitmentResponseDto } from "@/services/types";
-import { toast } from "@/components/ui/toastStore";
 import { getErrorMessage } from "@/utils/error";
 import {
   getRecruitmentStatus,
@@ -15,9 +14,26 @@ interface RecruitmentInfoModalProps {
   onClose: () => void;
 }
 
+function LoadErrorNotice({ message, onRetry }: { message: string; onRetry: () => void }) {
+  return (
+    <div role="alert" className="text-center py-12">
+      <p className="text-base font-bold text-neutral-900 break-keep">모집 일정을 불러오지 못했습니다.</p>
+      <p className="mt-2 text-sm text-neutral-600 break-keep">{message}</p>
+      <button
+        type="button"
+        onClick={onRetry}
+        className="mt-6 px-4 py-2 bg-black text-white font-bold text-xs hover:bg-black/85 transition-colors"
+      >
+        다시 시도
+      </button>
+    </div>
+  );
+}
+
 export default function RecruitmentInfoModal({ onClose }: RecruitmentInfoModalProps) {
   const [recruitments, setRecruitments] = useState<RecruitmentResponseDto[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     loadRecruitments();
@@ -33,10 +49,16 @@ export default function RecruitmentInfoModal({ onClose }: RecruitmentInfoModalPr
       setRecruitments(sorted);
     } catch (e) {
       console.error("Failed to load recruitments:", e);
-      toast.error(getErrorMessage(e, "모집 일정을 불러오지 못했습니다."));
+      setLoadError(getErrorMessage(e, "잠시 후 다시 시도해주세요."));
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleRetry = () => {
+    setLoading(true);
+    setLoadError(null);
+    loadRecruitments();
   };
 
   return (
@@ -65,6 +87,8 @@ export default function RecruitmentInfoModal({ onClose }: RecruitmentInfoModalPr
             <div className="w-5 h-5 border-2 border-neutral-200 border-t-purple-600 rounded-full animate-spin" />
             <span className="text-sm font-semibold text-neutral-400">불러오는 중...</span>
           </div>
+        ) : loadError ? (
+          <LoadErrorNotice message={loadError} onRetry={handleRetry} />
         ) : recruitments.length === 0 ? (
           <div className="text-center py-12">
             <p className="text-base font-bold text-neutral-300">
